@@ -49,3 +49,6 @@ library;
 
 export './src/clarity_analytics_js_interpol_abstract.dart'
     if (dart.library.js_interop) './src/clarity_analytics_js_interpol.dart';
+
+export './src/clarity_mask_stub.dart'
+    if (dart.library.js_interop) './src/clarity_mask.dart';

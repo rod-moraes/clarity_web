@@ -7,6 +7,70 @@ window.clarityLib = {
     })(window, document, "clarity", "script", projectId)
   },
 
+  // --- Masking support ---
+  // Exposed at the clarityLib level so it can be tested independently.
+  _maskCanvas: null,
+  _maskCtx: null,
+
+  applyMasks: function (sourceCanvas) {
+    var self = window.clarityLib;
+    var maskRects = window.clarityMaskRects;
+    var unmaskRects = window.clarityUnmaskRects;
+
+    if ((!maskRects || maskRects.length === 0) &&
+        (!unmaskRects || unmaskRects.length === 0)) {
+      return sourceCanvas;
+    }
+
+    if (!self._maskCanvas) {
+      self._maskCanvas = document.createElement('canvas');
+      self._maskCtx = self._maskCanvas.getContext('2d');
+    }
+
+    if (self._maskCanvas.width !== sourceCanvas.width ||
+        self._maskCanvas.height !== sourceCanvas.height) {
+      self._maskCanvas.width = sourceCanvas.width;
+      self._maskCanvas.height = sourceCanvas.height;
+    }
+
+    // Copy the original frame
+    self._maskCtx.drawImage(sourceCanvas, 0, 0);
+
+    var dpr = window.devicePixelRatio || 1;
+
+    // Draw black rectangles over masked regions
+    if (maskRects && maskRects.length > 0) {
+      self._maskCtx.fillStyle = '#000000';
+      for (var i = 0; i < maskRects.length; i += 4) {
+        self._maskCtx.fillRect(
+          maskRects[i] * dpr,
+          maskRects[i + 1] * dpr,
+          maskRects[i + 2] * dpr,
+          maskRects[i + 3] * dpr
+        );
+      }
+    }
+
+    // Restore original content in unmasked regions
+    if (unmaskRects && unmaskRects.length > 0) {
+      for (var i = 0; i < unmaskRects.length; i += 4) {
+        self._maskCtx.save();
+        self._maskCtx.beginPath();
+        self._maskCtx.rect(
+          unmaskRects[i] * dpr,
+          unmaskRects[i + 1] * dpr,
+          unmaskRects[i + 2] * dpr,
+          unmaskRects[i + 3] * dpr
+        );
+        self._maskCtx.clip();
+        self._maskCtx.drawImage(sourceCanvas, 0, 0);
+        self._maskCtx.restore();
+      }
+    }
+
+    return self._maskCanvas;
+  },
+
   clarityInit: function (projectId, targetFpsMax = 5, targetFpsMin = 2, quality = 0.05){
     window.clarityLib.clarityScript(projectId);
     window.isCanvasMirrorActive = false;
@@ -18,7 +82,7 @@ window.clarityLib = {
           document.addEventListener('DOMContentLoaded', cb);
         }
       }
-    
+
       onReady(() => {
         const orig = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (t, a) {
@@ -40,7 +104,7 @@ window.clarityLib = {
           display: 'block',
           visibility: 'hidden',
         });
-    
+
         function addOverlay() {
           const flutterView = document.querySelector('flutter-view');
           if (flutterView) {
@@ -58,11 +122,12 @@ window.clarityLib = {
               addOverlay();
             }
           });
-        
+
           observer.observe(document.documentElement, { childList: true, subtree: true });
         } else {
           addOverlay();
         }
+
         let lastTime = 0;
         let targetFps = targetFpsMax;
         let lowPower = false;
@@ -85,8 +150,10 @@ window.clarityLib = {
             if (!canvas || canvas.width === 0) return requestAnimationFrame(update);
 
             overlay.style.visibility = 'visible';
-            const dataUrl = canvas.toDataURL('image/jpeg',quality);
+            const outputCanvas = window.clarityLib.applyMasks(canvas);
+            const dataUrl = outputCanvas.toDataURL('image/jpeg', quality);
             overlay.src = dataUrl;
+            window.lastClarityFrame = dataUrl;
           } catch (err) {
             console.warn('⚠️ Erro ao capturar canvas:', err);
           }

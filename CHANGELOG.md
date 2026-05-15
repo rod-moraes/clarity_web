@@ -1,3 +1,9 @@
+## 1.1.0
+
+- Add ClarityMask and ClarityUnmask widgets for masking sensitive content in session recordings
+
+Authored: @Soyeon Kim<yourmate04@gmail.com>
+
 ## 1.0.1
 
 - Fix import clarity_web assets when js inject

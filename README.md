@@ -15,6 +15,7 @@ This package implements an **optimized workaround** to generate screen captures 
 - [Configuration](#-configuration)
 - [Basic Usage](#-basic-usage)
 - [Tracking Control](#-tracking-control)
+- [Privacy Masking](#-privacy-masking)
 - [Examples](#-examples)
 - [Documentation](#-documentation)
 - [API Reference](#-api-reference)
@@ -31,6 +32,7 @@ This package implements an **optimized workaround** to generate screen captures 
 - **Consent Management**: Automatic consent configuration for analytics
 - **Tracking Control**: Start, stop, pause, and resume analytics tracking
 - **Dynamic Configuration**: Runtime configuration updates
+- **Privacy Masking**: Mask sensitive Flutter widgets in Clarity session recordings
 
 ## 🚀 Installation
 
@@ -131,6 +133,51 @@ These functions are **optional** and provide additional control:
 
 **Remember**: Clarity starts automatically after initialization. Only `setIsCanvasMirrorActive(true)` is mandatory for screen captures.
 
+## 🔒 Privacy Masking
+
+Use `ClarityMask` to hide sensitive widget content from Clarity session recordings. The user still sees the original UI normally, while the captured canvas frame sent to Clarity receives a solid black rectangle over the masked region.
+
+Use `ClarityUnmask` inside a `ClarityMask` area to reveal a non-sensitive child again.
+
+```dart
+import 'package:clarity_web/clarity_web.dart';
+
+ClarityMask(
+  child: Card(
+    child: Column(
+      children: const [
+        Text('Card Number: 4532 •••• •••• 7891'),
+        ClarityUnmask(
+          child: Text('Status: Completed'),
+        ),
+      ],
+    ),
+  ),
+)
+```
+
+### Mask Individual Fields
+
+```dart
+Row(
+  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  children: const [
+    Text('Amount'),
+    ClarityMask(
+      child: Text(r'$2,499.00'),
+    ),
+  ],
+)
+```
+
+### Behavior
+
+- `ClarityMask` masks the full layout bounds of its child in recordings.
+- `ClarityUnmask` restores the original captured content inside a masked area.
+- Mask coordinates are updated every Flutter frame, so moving or resizing widgets remain aligned.
+- On non-web platforms, both widgets are no-ops and simply render their child.
+- Masking is applied to the canvas mirror capture, so `setIsCanvasMirrorActive(true)` must be active for Clarity recordings to include the masked frame.
+
 ## 📚 Documentation
 
 ### Comprehensive Guides
@@ -138,6 +185,7 @@ These functions are **optional** and provide additional control:
 - **[Tracking Control Guide](docs/tracking_control_guide.md)**: Complete guide for using start, stop, pause, and resume functions
 - **[API Reference](lib/src/clarity_analytics_js_interpol_abstract.dart)**: Detailed API documentation
 - **[Example App](example/lib/main.dart)**: Complete working example with all features
+- **[Masking Integration Test](example/integration_test/masking_test.dart)**: Visual coverage for masked and unmasked recording frames
 
 ### Quick Reference
 
@@ -148,6 +196,8 @@ These functions are **optional** and provide additional control:
 | `pause()`                       | Temporarily pause tracking    | Sensitive operations, performance | ❌ No      |
 | `resume()`                      | Resume paused tracking        | After sensitive operations        | ❌ No      |
 | `setIsCanvasMirrorActive(true)` | Enable screen captures        | Canvas capture workaround         | ✅ **YES** |
+| `ClarityMask(child: ...)`       | Hide a widget in recordings   | Sensitive visual content          | ❌ No      |
+| `ClarityUnmask(child: ...)`     | Reveal content inside a mask  | Non-sensitive nested content      | ❌ No      |
 
 ## 🎯 Examples
 
@@ -359,6 +409,37 @@ Updates Clarity with a specific reason.
 **Parameters:**
 
 - `reason` (String): Reason for the update
+
+### ClarityMask
+
+Masks its child from Clarity session recordings.
+
+The child remains visible to the user. In the recorded canvas mirror, the child's layout bounds are covered with a black rectangle.
+
+```dart
+ClarityMask(
+  child: Text('Sensitive value'),
+)
+```
+
+### ClarityUnmask
+
+Reveals its child inside a masked region.
+
+Use this when a parent area is masked, but a nested widget can remain visible in recordings.
+
+```dart
+ClarityMask(
+  child: Column(
+    children: const [
+      Text('Sensitive details'),
+      ClarityUnmask(
+        child: Text('Public status'),
+      ),
+    ],
+  ),
+)
+```
 
 ## 🔧 Advanced Configuration
 

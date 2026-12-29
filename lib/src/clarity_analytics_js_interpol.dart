@@ -5,7 +5,7 @@
 ///
 /// **Features:**
 /// - Automatic loading of Clarity JavaScript library
-/// - Consent configuration for analytics
+/// - Explicit consent configuration via Clarity ConsentV2 API
 /// - Canvas capture with FPS and quality control
 /// - Support for custom events and tags
 ///
@@ -19,6 +19,7 @@ library;
 
 import 'dart:js_interop';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:web/web.dart';
 
 import 'clarity_analytics_js_interpol_abstract.dart';
@@ -97,6 +98,12 @@ class ClarityWeb implements ClarityWebAbstract {
   /// Internal flag to control initialization state
   bool _isInitialized = false;
 
+  /// Resets internal initialization state for testing.
+  @visibleForTesting
+  void resetForTesting() {
+    _isInitialized = false;
+  }
+
   @override
   Future<void> initClarityWeb(
     String projectId, {
@@ -123,22 +130,29 @@ class ClarityWeb implements ClarityWebAbstract {
     _initClarity();
   }
 
-  /// Initializes Clarity with consent settings
+  /// Marks the service as initialized once the Clarity script is loaded.
   ///
-  /// This private method configures consent for analytics
-  /// and marks the service as initialized.
+  /// Consent is intentionally not granted here; callers must invoke
+  /// [setConsent] explicitly based on the user's decision.
   void _initClarity() {
     if (!isLoaded) return;
     if (_isInitialized) return;
     _isInitialized = true;
+  }
 
-    // Configure consent for analytics
+  @override
+  void setConsent({required bool analytics, required bool ads}) {
+    if (!isLoaded) return;
+    _initClarity();
+    final consentConfig = <String, String>{
+      'ad_Storage': ads ? 'granted' : 'denied',
+      'analytics_Storage': analytics ? 'granted' : 'denied',
+    };
     _clarityFunction!.callAsFunction(
       null,
       'consentv2'.toJS,
-      {'ad_Storage': 'granted', 'analytics_Storage': 'granted'}.toJSBox,
+      consentConfig.jsify(),
     );
-    _clarityFunction!.callAsFunction(null, 'consent'.toJS, true.toJS);
   }
 
   @override
@@ -185,7 +199,7 @@ class ClarityWeb implements ClarityWebAbstract {
     if (!isLoaded) return;
     _initClarity();
     if (config != null) {
-      _clarityFunction!.callAsFunction(null, 'start'.toJS, config.toJSBox);
+      _clarityFunction!.callAsFunction(null, 'start'.toJS, config.jsify());
     } else {
       _clarityFunction!.callAsFunction(null, 'start'.toJS);
     }

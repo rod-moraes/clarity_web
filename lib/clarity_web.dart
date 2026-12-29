@@ -10,7 +10,7 @@
 /// - Flexible FPS and quality configuration
 /// - Support for custom events and tags
 /// - User identification
-/// - Automatic consent configuration
+/// - Explicit consent configuration via Clarity ConsentV2 API
 ///
 /// **Basic usage:**
 /// ```dart
@@ -29,6 +29,9 @@
 ///   targetFpsMin: 3,
 ///   quality: 0.1,
 /// );
+///
+/// // Grant explicit user consent (ConsentV2 API)
+/// clarityService.setConsent(analytics: true, ads: false);
 ///
 /// // Activate canvas capture
 /// clarityService.setIsCanvasMirrorActive(true);

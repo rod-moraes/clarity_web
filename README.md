@@ -14,6 +14,7 @@ This package implements an **optimized workaround** to generate screen captures 
 - [Installation](#-installation)
 - [Configuration](#-configuration)
 - [Basic Usage](#-basic-usage)
+- [Consent Management](#-consent-management)
 - [Tracking Control](#-tracking-control)
 - [Privacy Masking](#-privacy-masking)
 - [Examples](#-examples)
@@ -29,7 +30,7 @@ This package implements an **optimized workaround** to generate screen captures 
 - **Flexible Configuration**: FPS control, quality, and canvas mirroring
 - **Custom Events**: Send custom events and personalized tags
 - **User Identification**: Support for custom user identification
-- **Consent Management**: Automatic consent configuration for analytics
+- **Consent Management**: Explicit user consent via Clarity ConsentV2 API (`setConsent`)
 - **Tracking Control**: Start, stop, pause, and resume analytics tracking
 - **Dynamic Configuration**: Runtime configuration updates
 - **Privacy Masking**: Mask sensitive Flutter widgets in Clarity session recordings
@@ -80,6 +81,21 @@ await clarityService.initClarityWeb(
   targetFpsMin: 3,      // Minimum FPS for capture
   quality: 0.1,         // Image quality (0.0 - 1.0)
 );
+```
+
+## 🔐 Consent Management
+
+No cookie consent is granted automatically during initialization. Call `setConsent` explicitly after the user makes a consent decision (uses Microsoft Clarity's `consentv2` API with `analytics_Storage` and `ad_Storage`):
+
+```dart
+// Grant analytics storage only (deny ad storage)
+clarityService.setConsent(analytics: true, ads: false);
+
+// Grant both analytics and ad storage
+clarityService.setConsent(analytics: true, ads: true);
+
+// Deny all storage (no-consent mode)
+clarityService.setConsent(analytics: false, ads: false);
 ```
 
 ## 🎮 Tracking Control
@@ -191,6 +207,7 @@ Row(
 
 | Function                        | Purpose                       | When to Use                       | Mandatory  |
 | ------------------------------- | ----------------------------- | --------------------------------- | ---------- |
+| `setConsent(analytics:, ads:)`  | Set explicit ConsentV2 state  | After user consent decision       | ❌ No      |
 | `start([config])`               | Initialize and start tracking | App launch, user consent          | ❌ No      |
 | `stop()`                        | Completely stop tracking      | User opt-out, app shutdown        | ❌ No      |
 | `pause()`                       | Temporarily pause tracking    | Sensitive operations, performance | ❌ No      |
@@ -368,6 +385,15 @@ Initializes Microsoft Clarity with the specified settings.
 - `quality` (double, optional): Captured image quality 0.0-1.0 (default: 0.05)
 
 **Returns:** `Future<void>`
+
+##### `setConsent({required bool analytics, required bool ads})`
+
+Sends an explicit user consent state to Microsoft Clarity via the `consentv2` API (`analytics_Storage` and `ad_Storage` set to `'granted'` or `'denied'`). No consent is granted automatically during initialization.
+
+**Parameters:**
+
+- `analytics` (bool, required): `true` to grant `analytics_Storage`, `false` to deny
+- `ads` (bool, required): `true` to grant `ad_Storage`, `false` to deny
 
 ##### `setIsCanvasMirrorActive(bool isActive)` ⚠️ **MANDATORY**
 

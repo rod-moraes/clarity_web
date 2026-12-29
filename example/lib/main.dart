@@ -41,6 +41,8 @@ class _ClarityWebExampleHomeState extends State<ClarityWebExampleHome> {
   final clarityService = ClarityWeb.instance;
   bool _isInitialized = false;
   bool _isCanvasMirrorActive = false;
+  bool _analyticsConsent = false;
+  bool _adsConsent = false;
   String _userId = '';
   int _eventCount = 0;
 
@@ -91,6 +93,24 @@ class _ClarityWebExampleHomeState extends State<ClarityWebExampleHome> {
     _showSnackBar(
       'Canvas Mirror ${_isCanvasMirrorActive ? "Activated" : "Deactivated"}',
       _isCanvasMirrorActive ? Colors.green : Colors.orange,
+    );
+  }
+
+  /// Applies explicit user consent preferences via Clarity ConsentV2 API
+  void _updateConsent({bool? analytics, bool? ads}) {
+    setState(() {
+      if (analytics != null) _analyticsConsent = analytics;
+      if (ads != null) _adsConsent = ads;
+    });
+
+    clarityService.setConsent(
+      analytics: _analyticsConsent,
+      ads: _adsConsent,
+    );
+
+    _showSnackBar(
+      'Consent updated (analytics: $_analyticsConsent, ads: $_adsConsent)',
+      Colors.blueGrey,
     );
   }
 
@@ -243,6 +263,46 @@ class _ClarityWebExampleHomeState extends State<ClarityWebExampleHome> {
                           ),
                         ),
                       ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            SizedBox(height: 16),
+
+            // Consent Management (ConsentV2)
+            Card(
+              elevation: 4,
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Consent Management',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Consent is never granted automatically. Toggle to send explicit ConsentV2 signals.',
+                      style: TextStyle(color: Colors.grey[600]),
+                    ),
+                    SizedBox(height: 12),
+                    SwitchListTile(
+                      title: Text('Analytics Storage'),
+                      subtitle: Text(_analyticsConsent ? 'granted' : 'denied'),
+                      value: _analyticsConsent,
+                      onChanged: (value) => _updateConsent(analytics: value),
+                    ),
+                    SwitchListTile(
+                      title: Text('Ad Storage'),
+                      subtitle: Text(_adsConsent ? 'granted' : 'denied'),
+                      value: _adsConsent,
+                      onChanged: (value) => _updateConsent(ads: value),
                     ),
                   ],
                 ),

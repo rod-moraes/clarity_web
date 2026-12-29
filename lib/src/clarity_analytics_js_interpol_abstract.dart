@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// Abstract interface for Microsoft Clarity Analytics integration
 ///
 /// This class defines the interface that must be implemented for integration
@@ -126,6 +128,22 @@ abstract class ClarityWebAbstract {
   /// ```
   void upgradeClarity(String reason);
 
+  /// Sets user cookie consent preferences using Microsoft Clarity's ConsentV2 API
+  ///
+  /// No consent is granted automatically during initialization. Call this method
+  /// only after obtaining an explicit consent decision from the user.
+  ///
+  /// **Parameters:**
+  /// - [analytics] Whether analytics storage (`analytics_Storage`) is granted
+  /// - [ads] Whether advertising storage (`ad_Storage`) is granted
+  ///
+  /// **Example:**
+  /// ```dart
+  /// // Grant analytics consent while denying ad storage
+  /// clarityService.setConsent(analytics: true, ads: false);
+  /// ```
+  void setConsent({required bool analytics, required bool ads});
+
   /// Starts Clarity analytics tracking
   ///
   /// Initializes and starts the Clarity analytics service with the given configuration.
@@ -150,7 +168,7 @@ abstract class ClarityWebAbstract {
   /// - If no config is provided, uses default Clarity settings
   /// - Marks the service as initialized upon successful start
   /// - Can be called multiple times safely
-  /// - Automatically handles consent configuration
+  /// - Does not grant consent automatically; call [setConsent] explicitly
   ///
   /// **Example:**
   /// ```dart
@@ -351,6 +369,10 @@ class ClarityWeb implements ClarityWebAbstract {
 
   ClarityWeb._internal();
 
+  /// Resets internal state for testing.
+  @visibleForTesting
+  void resetForTesting() {}
+
   @override
   bool get isLoaded => throw UnimplementedError();
 
@@ -389,6 +411,11 @@ class ClarityWeb implements ClarityWebAbstract {
 
   @override
   void upgradeClarity(String reason) {
+    throw UnimplementedError();
+  }
+
+  @override
+  void setConsent({required bool analytics, required bool ads}) {
     throw UnimplementedError();
   }
 

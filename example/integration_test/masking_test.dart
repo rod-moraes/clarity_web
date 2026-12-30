@@ -28,11 +28,8 @@ import 'package:integration_test/integration_test.dart';
 // JS interop
 // ---------------------------------------------------------------------------
 
-@JS('window.lastClarityFrame')
-external JSString? get _lastFrame;
-
-@JS('window.lastClarityFrame')
-external set _lastFrame(JSString? v);
+@JS('window.clarityLib.captureNextFrame')
+external JSPromise<JSString> _captureNextFrame();
 
 @JS('eval')
 external JSAny? _jsEval(String code);
@@ -127,24 +124,33 @@ String _captureUserView() {
       .toDart;
 }
 
-/// Activate the canvas mirror, wait for a frame, return the masked data-URL.
+/// Activate the canvas mirror, wait for the next frame via a transient
+/// one-shot capture promise, and return the masked data-URL.
 Future<String> _captureRecordingView(
     WidgetTester tester, ClarityWeb clarity) async {
-  _lastFrame = null;
+  final framePromise = _captureNextFrame();
   clarity.setIsCanvasMirrorActive(true);
 
   String? frame;
-  await tester.runAsync(() async {
-    for (var i = 0; i < 200 && frame == null; i++) {
-      await Future.delayed(const Duration(milliseconds: 50));
-      frame = _lastFrame?.toDart;
-    }
-  });
-
-  clarity.setIsCanvasMirrorActive(false);
+  try {
+    await tester.runAsync(() async {
+      final result = await framePromise.toDart.timeout(
+        const Duration(seconds: 10),
+      );
+      frame = result.toDart;
+    });
+  } finally {
+    clarity.setIsCanvasMirrorActive(false);
+  }
 
   expect(frame, isNotNull,
       reason: 'Canvas mirror did not produce a frame within 10s');
+  expect(
+    (_jsEval('typeof window.lastClarityFrame === "undefined"') as JSBoolean)
+        .toDart,
+    isTrue,
+    reason: 'Captured frames must not be exposed on window.lastClarityFrame',
+  );
   return frame!;
 }
 

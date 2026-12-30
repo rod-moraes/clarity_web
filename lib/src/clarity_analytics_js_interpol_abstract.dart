@@ -1,3 +1,43 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+/// Describes why [ClarityWebAbstract.initClarityWeb] failed to initialize.
+enum ClarityInitFailureReason {
+  /// The browser reported an offline network state (`navigator.onLine == false`).
+  offline,
+
+  /// The script element failed to load (e.g., 404, network error, or blocked by CSP/adblocker).
+  loadError,
+
+  /// Script loading did not complete within the configured timeout.
+  timeout,
+
+  /// Required DOM/JS hooks (`document.head` or `window.clarityLib`) were unavailable.
+  unavailable,
+}
+
+/// Exception thrown when Clarity Web initialization fails gracefully.
+class ClarityInitializationException implements Exception {
+  /// Human-readable description of the initialization failure.
+  final String message;
+
+  /// Categorized reason for the initialization failure.
+  final ClarityInitFailureReason reason;
+
+  /// Optional underlying error or event that triggered this failure.
+  final Object? cause;
+
+  /// Creates a [ClarityInitializationException].
+  const ClarityInitializationException(
+    this.message, {
+    required this.reason,
+    this.cause,
+  });
+
+  @override
+  String toString() =>
+      'ClarityInitializationException(${reason.name}): $message';
+}
+
 /// Abstract interface for Microsoft Clarity Analytics integration
 ///
 /// This class defines the interface that must be implemented for integration
@@ -36,6 +76,11 @@ abstract class ClarityWebAbstract {
   /// - [targetFpsMax] Maximum FPS for session capture (default: 5)
   /// - [targetFpsMin] Minimum FPS for session capture (default: 2)
   /// - [quality] Captured image quality, from 0.0 to 1.0 (default: 0.05)
+  /// - [timeout] Maximum time to wait for script loading before failing (default: 10 seconds)
+  ///
+  /// Throws a [ClarityInitializationException] if the browser is offline, the
+  /// script fails to load (e.g., blocked by CSP or an adblocker), loading
+  /// exceeds [timeout], or the Clarity JS helper is unavailable after load.
   ///
   /// **Example:**
   /// ```dart
@@ -51,6 +96,7 @@ abstract class ClarityWebAbstract {
     int targetFpsMax = 5,
     int targetFpsMin = 2,
     double quality = 0.05,
+    Duration timeout = const Duration(seconds: 10),
   });
 
   /// Activates or deactivates canvas mirroring for capture
@@ -351,6 +397,10 @@ class ClarityWeb implements ClarityWebAbstract {
 
   ClarityWeb._internal();
 
+  /// Resets internal state for testing.
+  @visibleForTesting
+  void resetForTesting() {}
+
   @override
   bool get isLoaded => throw UnimplementedError();
 
@@ -363,6 +413,7 @@ class ClarityWeb implements ClarityWebAbstract {
     int targetFpsMax = 5,
     int targetFpsMin = 2,
     double quality = 0.05,
+    Duration timeout = const Duration(seconds: 10),
   }) {
     throw UnimplementedError();
   }

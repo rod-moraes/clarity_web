@@ -356,9 +356,9 @@ class MyCustomPainter extends CustomPainter {
 
 #### Methods
 
-##### `initClarityWeb(String projectId, {int targetFpsMax, int targetFpsMin, double quality})`
+##### `initClarityWeb(String projectId, {int targetFpsMax, int targetFpsMin, double quality, Duration timeout})`
 
-Initializes Microsoft Clarity with the specified settings.
+Initializes Microsoft Clarity with the specified settings. Fails gracefully with a `ClarityInitializationException` (instead of hanging) if the browser is offline, the script is blocked or fails to load, or script loading exceeds `timeout`.
 
 **Parameters:**
 
@@ -366,6 +366,7 @@ Initializes Microsoft Clarity with the specified settings.
 - `targetFpsMax` (int, optional): Maximum FPS for capture (default: 5)
 - `targetFpsMin` (int, optional): Minimum FPS for capture (default: 2)
 - `quality` (double, optional): Captured image quality 0.0-1.0 (default: 0.05)
+- `timeout` (Duration, optional): Maximum time to wait for script loading (default: 10 seconds)
 
 **Returns:** `Future<void>`
 
@@ -482,8 +483,9 @@ await clarityService.initClarityWeb(
 ### Clarity doesn't initialize
 
 1. Check if the Project ID is correct
-2. Confirm that the `clarity_web.js` file is being loaded
-3. Check the browser console for errors
+2. Confirm that the `clarity_web.js` file is being loaded and not blocked by an adblocker or Content Security Policy (CSP)
+3. Catch `ClarityInitializationException` and inspect its `reason` (`offline`, `loadError`, `timeout`, or `unavailable`) — failed attempts clean up the injected `<script>` tag so you can retry later (for example, once the user reconnects)
+4. Check the browser console for errors
 
 ### Canvas is not captured
 

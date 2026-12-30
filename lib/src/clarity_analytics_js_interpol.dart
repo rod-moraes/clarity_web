@@ -17,11 +17,16 @@
 @JS()
 library;
 
+import 'dart:async';
 import 'dart:js_interop';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:web/web.dart';
 
 import 'clarity_analytics_js_interpol_abstract.dart';
+
+export 'clarity_analytics_js_interpol_abstract.dart'
+    show ClarityInitFailureReason, ClarityInitializationException;
 
 /// Clarity JavaScript function loaded dynamically
 @JS('clarity')
@@ -97,30 +102,167 @@ class ClarityWeb implements ClarityWebAbstract {
   /// Internal flag to control initialization state
   bool _isInitialized = false;
 
+  /// Tracks an in-flight initialization so concurrent calls share one load attempt.
+  Future<void>? _pendingInit;
+
+  /// Resets internal initialization state for testing.
+  @visibleForTesting
+  void resetForTesting() {
+    _isInitialized = false;
+    _pendingInit = null;
+  }
+
   @override
   Future<void> initClarityWeb(
     String projectId, {
     int targetFpsMax = 5,
     int targetFpsMin = 2,
     double quality = 0.05,
+    Duration timeout = const Duration(seconds: 10),
+  }) {
+    if (_isInitialized) return Future<void>.value();
+    if (_pendingInit != null) return _pendingInit!;
+
+    final future = _performInit(
+      projectId,
+      targetFpsMax: targetFpsMax,
+      targetFpsMin: targetFpsMin,
+      quality: quality,
+      timeout: timeout,
+    );
+    _pendingInit = future;
+    return future.whenComplete(() {
+      if (identical(_pendingInit, future)) {
+        _pendingInit = null;
+      }
+    });
+  }
+
+  Future<void> _performInit(
+    String projectId, {
+    required int targetFpsMax,
+    required int targetFpsMin,
+    required double quality,
+    required Duration timeout,
   }) async {
+    if (!window.navigator.onLine) {
+      throw const ClarityInitializationException(
+        'Cannot initialize Clarity while the browser is offline.',
+        reason: ClarityInitFailureReason.offline,
+      );
+    }
+
     const path = 'assets/packages/clarity_web/web/js/clarity_web.js';
+    HTMLScriptElement? injectedScript;
 
-    // Check if script has already been loaded to avoid duplicate loading
-    if (document.querySelector('script[src="$path"]') != null) return;
+    if (clarityLib == null) {
+      // Remove any stale script element left behind by an earlier failed load.
+      document.querySelector('script[src="$path"]')?.remove();
 
-    // Create and add the Clarity script to the document
-    final script = HTMLScriptElement()
-      ..src = path
-      ..type = 'application/javascript';
-    document.head!.append(script);
+      final mountTarget = document.head ?? document.documentElement;
+      if (mountTarget == null) {
+        throw const ClarityInitializationException(
+          'Unable to inject Clarity script: document head is unavailable.',
+          reason: ClarityInitFailureReason.unavailable,
+        );
+      }
 
-    // Wait for the script to load completely
-    await script.onLoad.first;
+      final script = HTMLScriptElement()
+        ..src = path
+        ..type = 'application/javascript'
+        ..async = true;
+      injectedScript = script;
+
+      await _loadScriptElement(
+        script: script,
+        mountTarget: mountTarget,
+        path: path,
+        timeout: timeout,
+      );
+    }
+
+    final lib = clarityLib;
+    if (lib == null) {
+      injectedScript?.remove();
+      throw const ClarityInitializationException(
+        'Clarity helper script loaded, but window.clarityLib is unavailable. '
+        'The script may have been blocked or intercepted.',
+        reason: ClarityInitFailureReason.unavailable,
+      );
+    }
 
     // Initialize Clarity with the provided settings
-    clarityLib!.clarityInit(projectId, targetFpsMax, targetFpsMin, quality);
+    lib.clarityInit(projectId, targetFpsMax, targetFpsMin, quality);
     _initClarity();
+  }
+
+  Future<void> _loadScriptElement({
+    required HTMLScriptElement script,
+    required Element mountTarget,
+    required String path,
+    required Duration timeout,
+  }) {
+    final completer = Completer<void>();
+    StreamSubscription<Event>? loadSub;
+    StreamSubscription<Event>? errorSub;
+    Timer? timer;
+
+    void cleanup({bool removeScript = false}) {
+      timer?.cancel();
+      loadSub?.cancel();
+      errorSub?.cancel();
+      if (removeScript) {
+        script.remove();
+      }
+    }
+
+    loadSub = script.onLoad.listen((_) {
+      if (completer.isCompleted) return;
+      cleanup();
+      completer.complete();
+    });
+
+    errorSub = script.onError.listen((event) {
+      if (completer.isCompleted) return;
+      cleanup(removeScript: true);
+      completer.completeError(
+        ClarityInitializationException(
+          'Failed to load Clarity script at "$path". '
+          'The script may be unreachable or blocked by a content blocker or CSP.',
+          reason: ClarityInitFailureReason.loadError,
+          cause: event,
+        ),
+      );
+    });
+
+    timer = Timer(timeout, () {
+      if (completer.isCompleted) return;
+      cleanup(removeScript: true);
+      completer.completeError(
+        ClarityInitializationException(
+          'Timed out after ${timeout.inMilliseconds}ms while loading Clarity script.',
+          reason: ClarityInitFailureReason.timeout,
+          cause: TimeoutException('Clarity script load timed out', timeout),
+        ),
+      );
+    });
+
+    try {
+      mountTarget.append(script);
+    } catch (error) {
+      if (!completer.isCompleted) {
+        cleanup(removeScript: true);
+        completer.completeError(
+          ClarityInitializationException(
+            'Failed to append Clarity script element to document.',
+            reason: ClarityInitFailureReason.loadError,
+            cause: error,
+          ),
+        );
+      }
+    }
+
+    return completer.future;
   }
 
   /// Initializes Clarity with consent settings

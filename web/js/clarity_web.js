@@ -1,9 +1,26 @@
 window.clarityLib = {
   clarityScript: function (projectId){
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+    var tagSrc = "https://www.clarity.ms/tag/" + projectId;
+    if (document.querySelector('script[src="' + tagSrc + '"]')) {
+      return;
+    }
     (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
         t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+        t.onerror=function(){
+          if (t.parentNode) {
+            t.parentNode.removeChild(t);
+          }
+        };
+        y=l.getElementsByTagName(r)[0];
+        if (y && y.parentNode) {
+          y.parentNode.insertBefore(t,y);
+        } else {
+          (l.head || l.documentElement).appendChild(t);
+        }
     })(window, document, "clarity", "script", projectId)
   },
 
@@ -12,6 +29,27 @@ window.clarityLib = {
   _maskCanvas: null,
   _maskCtx: null,
 
+  // Transient one-shot waiters used by tests to inspect the next rendered frame
+  // without persisting screenshot data on global window state.
+  _frameWaiters: [],
+
+  captureNextFrame: function () {
+    var self = window.clarityLib;
+    return new Promise(function (resolve) {
+      self._frameWaiters.push(resolve);
+    });
+  },
+
+  clearMaskBuffers: function () {
+    var self = window.clarityLib;
+    if (self._maskCanvas) {
+      self._maskCanvas.width = 0;
+      self._maskCanvas.height = 0;
+      self._maskCanvas = null;
+      self._maskCtx = null;
+    }
+  },
+
   applyMasks: function (sourceCanvas) {
     var self = window.clarityLib;
     var maskRects = window.clarityMaskRects;
@@ -19,6 +57,7 @@ window.clarityLib = {
 
     if ((!maskRects || maskRects.length === 0) &&
         (!unmaskRects || unmaskRects.length === 0)) {
+      self.clearMaskBuffers();
       return sourceCanvas;
     }
 
@@ -135,7 +174,15 @@ window.clarityLib = {
           try {
             let frameInterval = 1000 / targetFps;
             if (document.hidden || !window.isCanvasMirrorActive) {
-              overlay.style.visibility = 'hidden';
+              if (overlay.style.visibility !== 'hidden') {
+                overlay.style.visibility = 'hidden';
+              }
+              if (overlay.hasAttribute('src')) {
+                overlay.removeAttribute('src');
+              }
+              if (window.clarityLib._maskCanvas) {
+                window.clarityLib.clearMaskBuffers();
+              }
               requestAnimationFrame(update);
               return;
             }
@@ -153,7 +200,12 @@ window.clarityLib = {
             const outputCanvas = window.clarityLib.applyMasks(canvas);
             const dataUrl = outputCanvas.toDataURL('image/jpeg', quality);
             overlay.src = dataUrl;
-            window.lastClarityFrame = dataUrl;
+            if (window.clarityLib._frameWaiters.length > 0) {
+              const waiters = window.clarityLib._frameWaiters.splice(0);
+              for (let i = 0; i < waiters.length; i++) {
+                waiters[i](dataUrl);
+              }
+            }
           } catch (err) {
             console.warn('⚠️ Erro ao capturar canvas:', err);
           }
